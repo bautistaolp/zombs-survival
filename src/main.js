@@ -211,68 +211,54 @@ class SurvivalScene extends Phaser.Scene {
   }
 
   createControls() {
-    this.joystick = document.getElementById('joystick');
-    this.stick = document.getElementById('stick');
-    this.collectButton = document.getElementById('collect-button');
+  this.joystick = document.getElementById('joystick');
+  this.stick = document.getElementById('stick');
+  this.collectButton = document.getElementById('collect-button');
 
-    // Los controles táctiles son opcionales.
-    // Si no existen, el juego sigue funcionando con teclado.
+  if (this.joystick && this.stick) {
+    const updateStick = (pointer) => {
+      const rect = this.joystick.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const dx = pointer.clientX - cx;
+      const dy = pointer.clientY - cy;
+      const max = 39;
+      const length = Math.hypot(dx, dy) || 1;
+      const scale = Math.min(1, max / length);
+      const sx = dx * scale;
+      const sy = dy * scale;
 
-    if (this.joystick && this.stick) {
-      const updateStick = (pointer) => {
-        const rect = this.joystick.getBoundingClientRect();
+      this.joystickVector = { x: sx / max, y: sy / max };
+      this.stick.style.transform = `translate(${sx}px, ${sy}px)`;
+    };
 
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
+    this.joystick.addEventListener('pointerdown', (event) => {
+      this.joystickActive = true;
+      this.joystick.setPointerCapture(event.pointerId);
+      updateStick(event);
+    });
 
-        const dx = pointer.clientX - cx;
-        const dy = pointer.clientY - cy;
+    this.joystick.addEventListener('pointermove', (event) => {
+      if (this.joystickActive) updateStick(event);
+    });
 
-        const max = 39;
-        const length = Math.hypot(dx, dy) || 1;
-        const scale = Math.min(1, max / length);
+    const stop = () => {
+      this.joystickActive = false;
+      this.joystickVector = { x: 0, y: 0 };
+      this.stick.style.transform = 'translate(0, 0)';
+    };
 
-        const sx = dx * scale;
-        const sy = dy * scale;
-
-        this.joystickVector = {
-          x: sx / max,
-          y: sy / max
-        };
-
-        this.stick.style.transform =
-          `translate(${sx}px, ${sy}px)`;
-      };
-
-      this.joystick.addEventListener('pointerdown', (event) => {
-        this.joystickActive = true;
-        this.joystick.setPointerCapture(event.pointerId);
-        updateStick(event);
-      });
-
-      this.joystick.addEventListener('pointermove', (event) => {
-        if (this.joystickActive) {
-          updateStick(event);
-        }
-      });
-
-      const stop = () => {
-        this.joystickActive = false;
-        this.joystickVector = { x: 0, y: 0 };
-        this.stick.style.transform = 'translate(0, 0)';
-      };
-
-      this.joystick.addEventListener('pointerup', stop);
-      this.joystick.addEventListener('pointercancel', stop);
-    }
-
-    if (this.collectButton) {
-      this.collectButton.addEventListener('pointerdown', (event) => {
-        event.preventDefault();
-        this.collectNearby();
-      });
-    }
+    this.joystick.addEventListener('pointerup', stop);
+    this.joystick.addEventListener('pointercancel', stop);
   }
+
+  if (this.collectButton) {
+    this.collectButton.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      this.collectNearby();
+    });
+  }
+}
 
   collectNearby() {
     let closest = null;
