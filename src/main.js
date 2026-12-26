@@ -8,10 +8,13 @@ const WORLD_HEIGHT = 1900;
 class SurvivalScene extends Phaser.Scene {
   constructor() {
     super('SurvivalScene');
+
     this.wood = 0;
     this.stone = 0;
+    this.resources = [];
     this.joystickVector = { x: 0, y: 0 };
     this.joystickActive = false;
+    this.hintTimer = null;
   }
 
   create() {
@@ -20,15 +23,17 @@ class SurvivalScene extends Phaser.Scene {
     this.createHud();
     this.createControls();
 
-    this.keys = this.input.keyboard.addKeys('W,A,S,D');
     this.cursors = this.input.keyboard.createCursorKeys();
+    this.keys = this.input.keyboard.addKeys('W,A,S,D,E');
+
+    this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    this.cameras.main.startFollow(this.player, true, 0.09, 0.09);
+
+    this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
     this.input.keyboard.on('keydown-E', () => {
       this.collectNearby();
     });
-
-    this.cameras.main.startFollow(this.player, true, 0.08, 0.08);
-    this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
     this.updateHud();
   }
@@ -54,7 +59,12 @@ class SurvivalScene extends Phaser.Scene {
     }
 
     graphics.lineStyle(14, 0x426b39, 1);
-    graphics.strokeRect(7, 7, WORLD_WIDTH - 14, WORLD_HEIGHT - 14);
+    graphics.strokeRect(
+      7,
+      7,
+      WORLD_WIDTH - 14,
+      WORLD_HEIGHT - 14
+    );
 
     this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
@@ -106,7 +116,11 @@ class SurvivalScene extends Phaser.Scene {
     this.obstacles.add(tree);
 
     this.resources.push({
-      x, y, type: 'wood', object: tree, label: 'Árbol'
+      x,
+      y,
+      type: 'wood',
+      object: tree,
+      label: 'Árbol'
     });
   }
 
@@ -127,7 +141,11 @@ class SurvivalScene extends Phaser.Scene {
     this.obstacles.add(rock);
 
     this.resources.push({
-      x, y, type: 'stone', object: rock, label: 'Piedra'
+      x,
+      y,
+      type: 'stone',
+      object: rock,
+      label: 'Piedra'
     });
   }
 
@@ -139,6 +157,7 @@ class SurvivalScene extends Phaser.Scene {
 
     const shadow = this.add.ellipse(2, 11, 34, 14, 0x34502e, 0.35);
     const body = this.add.circle(0, 0, 15, 0x3d79d8);
+
     body.setStrokeStyle(3, 0x214d91);
 
     const face = this.add.circle(5, -4, 3, 0xf4e8c8);
@@ -159,7 +178,9 @@ class SurvivalScene extends Phaser.Scene {
     this.hud.className = 'hud';
 
     this.hud.innerHTML = `
-      <div class="brand">SURVIVAL <span>PROTOTIPO</span></div>
+      <div class="brand">
+        SURVIVAL <span>PROTOTIPO</span>
+      </div>
 
       <div class="resources">
         <div class="resource">
@@ -183,57 +204,75 @@ class SurvivalScene extends Phaser.Scene {
     `;
 
     document.body.appendChild(this.hud);
+
+    this.hintElement = this.hud.querySelector('#hint');
+    this.woodElement = this.hud.querySelector('#wood-count');
+    this.stoneElement = this.hud.querySelector('#stone-count');
   }
 
   createControls() {
-  this.joystick = document.getElementById('joystick');
-  this.stick = document.getElementById('stick');
-  this.collectButton = document.getElementById('collect-button');
+    this.joystick = document.getElementById('joystick');
+    this.stick = document.getElementById('stick');
+    this.collectButton = document.getElementById('collect-button');
 
-  if (this.joystick && this.stick) {
-    const updateStick = (pointer) => {
-      const rect = this.joystick.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const dx = pointer.clientX - cx;
-      const dy = pointer.clientY - cy;
-      const max = 39;
-      const length = Math.hypot(dx, dy) || 1;
-      const scale = Math.min(1, max / length);
-      const sx = dx * scale;
-      const sy = dy * scale;
+    // Los controles táctiles son opcionales.
+    // Si no existen, el juego sigue funcionando con teclado.
 
-      this.joystickVector = { x: sx / max, y: sy / max };
-      this.stick.style.transform = `translate(${sx}px, ${sy}px)`;
-    };
+    if (this.joystick && this.stick) {
+      const updateStick = (pointer) => {
+        const rect = this.joystick.getBoundingClientRect();
 
-    this.joystick.addEventListener('pointerdown', (event) => {
-      this.joystickActive = true;
-      this.joystick.setPointerCapture(event.pointerId);
-      updateStick(event);
-    });
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
 
-    this.joystick.addEventListener('pointermove', (event) => {
-      if (this.joystickActive) updateStick(event);
-    });
+        const dx = pointer.clientX - cx;
+        const dy = pointer.clientY - cy;
 
-    const stop = () => {
-      this.joystickActive = false;
-      this.joystickVector = { x: 0, y: 0 };
-      this.stick.style.transform = 'translate(0, 0)';
-    };
+        const max = 39;
+        const length = Math.hypot(dx, dy) || 1;
+        const scale = Math.min(1, max / length);
 
-    this.joystick.addEventListener('pointerup', stop);
-    this.joystick.addEventListener('pointercancel', stop);
+        const sx = dx * scale;
+        const sy = dy * scale;
+
+        this.joystickVector = {
+          x: sx / max,
+          y: sy / max
+        };
+
+        this.stick.style.transform =
+          `translate(${sx}px, ${sy}px)`;
+      };
+
+      this.joystick.addEventListener('pointerdown', (event) => {
+        this.joystickActive = true;
+        this.joystick.setPointerCapture(event.pointerId);
+        updateStick(event);
+      });
+
+      this.joystick.addEventListener('pointermove', (event) => {
+        if (this.joystickActive) {
+          updateStick(event);
+        }
+      });
+
+      const stop = () => {
+        this.joystickActive = false;
+        this.joystickVector = { x: 0, y: 0 };
+        this.stick.style.transform = 'translate(0, 0)';
+      };
+
+      this.joystick.addEventListener('pointerup', stop);
+      this.joystick.addEventListener('pointercancel', stop);
+    }
+
+    if (this.collectButton) {
+      this.collectButton.addEventListener('pointerdown', (event) => {
+        event.preventDefault();
+        this.collectNearby();
+      });
+    }
   }
-
-  if (this.collectButton) {
-    this.collectButton.addEventListener('pointerdown', (event) => {
-      event.preventDefault();
-      this.collectNearby();
-    });
-  }
-}
 
   collectNearby() {
     let closest = null;
@@ -278,26 +317,42 @@ class SurvivalScene extends Phaser.Scene {
   }
 
   updateHud() {
-    document.getElementById('wood-count').textContent = this.wood;
-    document.getElementById('stone-count').textContent = this.stone;
+    if (this.woodElement) {
+      this.woodElement.textContent = this.wood;
+    }
+
+    if (this.stoneElement) {
+      this.stoneElement.textContent = this.stone;
+    }
   }
 
   setHint(message) {
-    const hint = document.getElementById('hint');
-    if (!hint) return;
+    if (!this.hintElement) return;
 
-    hint.textContent = message;
+    this.hintElement.textContent = message;
 
     clearTimeout(this.hintTimer);
 
     this.hintTimer = setTimeout(() => {
-      hint.textContent =
-        'Acercate a un árbol o piedra y presioná E para recolectar.';
+      this.hintTimer = null;
+
+      if (this.hintElement) {
+        this.hintElement.textContent =
+          'Acercate a un árbol o piedra y presioná E para recolectar.';
+      }
     }, 1700);
   }
 
+  setPrompt(message) {
+    if (!this.hintElement || this.hintTimer) return;
+
+    this.hintElement.textContent =
+      message ||
+      'Acercate a un árbol o piedra y presioná E para recolectar.';
+  }
+
   update() {
-    if (!this.player?.body || !this.keys || !this.cursors) return;
+    if (!this.player?.body) return;
 
     let x = 0;
     let y = 0;
@@ -314,7 +369,9 @@ class SurvivalScene extends Phaser.Scene {
 
     const vector = new Phaser.Math.Vector2(x, y);
 
-    if (vector.length() > 1) vector.normalize();
+    if (vector.length() > 1) {
+      vector.normalize();
+    }
 
     this.player.body.setVelocity(
       vector.x * 190,
@@ -344,15 +401,6 @@ class SurvivalScene extends Phaser.Scene {
       this.setPrompt('');
     }
   }
-
-  setPrompt(message) {
-    const hint = document.getElementById('hint');
-
-    if (!hint || this.hintTimer) return;
-
-    hint.textContent =
-      message || 'Acercate a un árbol o piedra y presioná E para recolectar.';
-  }
 }
 
 const config = {
@@ -364,7 +412,9 @@ const config = {
 
   physics: {
     default: 'arcade',
-    arcade: { debug: false }
+    arcade: {
+      debug: false
+    }
   },
 
   scale: {
